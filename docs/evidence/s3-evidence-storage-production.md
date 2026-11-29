@@ -1,6 +1,6 @@
 # Production Test: AWS S3 Evidence Storage & Access Control
 
-- **Proof Date (UTC):** `2026-11-27` (Initial test: `2026-11-25T07:00:28Z`; Full Automated Verification Run: `2026-11-27`)  
+- **Proof Date (UTC):** `2026-11-27` (Full automated verification run executed 2026-11-27; prior preliminary probe 2026-11-25)  
 - **Environment:** Live Production (`sentra-backend-node.onrender.com`)  
 - **Target Bucket:** `sentraa-evidence-prod` (Private, Block Public Access ON)  
 - **AWS Region:** `ap-south-1` (Asia Pacific - Mumbai)  
@@ -16,7 +16,7 @@
 
 This document records live production testing that evidence file storage in Sentraa AI routes to a dedicated, private Amazon S3 bucket in `ap-south-1` with Block Public Access enabled. Evidence downloads require authentication and tenant organization membership, returning presigned URLs set to expire after 15 minutes (`X-Amz-Expires=900`). Public static access to evidence files is completely blocked, while public avatar serving operates in an isolated directory (`/uploads/avatars/`).
 
-On 2026-11-27, automated end-to-end verification via `scripts/verify-s3-evidence.sh` was executed against production with two isolated test organizations (`ade4effd-[MASKED]` and `3cb73fa1-[MASKED]`), successfully validating all upload, presigning, checksum integrity, access rejection, and deletion flows.
+On 2026-11-27, automated end-to-end verification via `scripts/verify-s3-evidence.sh` was executed against production with two isolated test organizations (`ade4effd-[MASKED]` and `3cb73fa1-[MASKED]`), successfully validating all evidence upload, presigning, checksum integrity, access rejection, and deletion flows. Avatar serving isolation was evaluated in an earlier manual probe.
 
 All tests were conducted on the live production service with zero application code changes.
 
@@ -36,7 +36,7 @@ All tests were conducted on the live production service with zero application co
 | **3b** | Access Control: Cross-Org | `GET /api/v1/evidence/:id/download` (Org B user) | HTTP 403 Forbidden | HTTP 403 (`"Forbidden: Access denied to evidence belonging to another organization"`) | **VERIFIED** |
 | **3c** | Access Control: Direct S3 URL | Plain unsigned S3 object key URL (without presigned signature parameters) | HTTP 403 Forbidden with `Server: AmazonS3` and `<Code>AccessDenied</Code>` | HTTP 403 AccessDenied enforced on real object key URL (`https://sentraa-evidence-prod.s3.ap-south-1.amazonaws.com/orgs/ade4effd-[MASKED]/evidence/655eb18e-[MASKED].txt`), not bucket root | **VERIFIED** |
 | **3d** | Access Control: Legacy Uploads | `GET /uploads/<evidence-file>` | HTTP 404 Not Found (public static evidence disabled) | HTTP 404 (`"File not found"`) | **VERIFIED** |
-| **3e** | Avatar Isolation & Serving | `PUT /api/v1/users/me/avatar`<br>Public `GET /uploads/avatars/...`<br>Legacy `GET /uploads/avatar-...` | Upload returns 200 with `/uploads/avatars/` URL; public GET returns 200 `image/png`; legacy URL redirects 302 | Upload: 200; Public fetch: 200 (`image/png`); Legacy route: 302 redirect | **VERIFIED** |
+| **3e** | Avatar Isolation & Serving | `PUT /api/v1/users/me/avatar`<br>Public `GET /uploads/avatars/...`<br>Legacy `GET /uploads/avatar-...` | Upload returns 200 with `/uploads/avatars/` URL; public GET returns 200 `image/png`; legacy URL redirects 302 | Not part of the 2026-11-27 script run; checked only in an earlier manual probe | **CLAIMED** |
 | **4a** | Cleanup: Delete Evidence Record | `DELETE /api/v1/evidence/:id` | HTTP 200 OK; subsequent download gives 404 | HTTP 200 OK; subsequent download gives 404 (`"Evidence record not found"`) | **VERIFIED** |
 | **4b** | Cleanup: S3 Object Deletion | AWS S3 Bucket storage | S3 object deleted from underlying bucket | The verification script only checks the application API 404; physical S3 object deletion was not independently inspected via AWS S3 ListObject/HeadObject | **CLAIMED** |
 
