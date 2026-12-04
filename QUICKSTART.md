@@ -2,7 +2,9 @@
 
 Go from zero to your first **BLOCKED** unsafe AI agent action in under 5 minutes.
 
-> **Language Support:** Node.js 18+ (`npm install @sentra-ai/sdk`) and Python 3.8+ (`pip install sentraa-ai` — see [packages/python-sdk](./packages/python-sdk)).
+> **Language Support:** Node.js 18+ (`npm install @sentra-ai/sdk`). Python SDK is not yet published to PyPI (coming soon); use Node.js or the HTTPS REST API for now.
+>
+> **Cold-Start Note:** The first request may take up to 60s because the free-tier backend sleeps; the SDK retries automatically; later calls are fast.
 
 ---
 
@@ -13,8 +15,6 @@ Go from zero to your first **BLOCKED** unsafe AI agent action in under 5 minutes
 ```bash
 npm install @sentra-ai/sdk
 ```
-
-*(For local testing from tarball: `npm install ./packages/sdk/sentra-ai-sdk-1.0.6.tgz`)*
 
 ---
 
