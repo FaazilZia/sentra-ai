@@ -18,7 +18,7 @@ L3 semantic evaluation runs only when an LLM key is configured. When no LLM key 
 This document serves as the complete pilot onboarding pack, detailing:
 1. **What Works Today:** Production-verified capabilities backed by physical evidence logs and test suites.
 2. **What is Coming Soon:** In-development integrations and dependencies pending external credential access.
-3. **Known Limits & Degraded Modes:** Technical boundaries, including L3 fallback and mocked flag states.
+3. **Known Limits & Degraded Modes:** Technical boundaries, including cold starts on first request, L3 fallback, and mocked flag states.
 4. **Setup Steps for Pilot Customers:** 5-minute onboarding using `@sentra-ai/sdk` v1.1.0 and instant sandbox testing.
 5. **Support & Feedback:** Direct communication channels and structured feedback rubric.
 6. **One-Page Operator Checklist:** Account setup checklist for the Sentraa onboarding engineer.
@@ -44,7 +44,7 @@ This document serves as the complete pilot onboarding pack, detailing:
 |---|---|
 | **Azure / Model Provider Wrappers** | verified via Azure route; native API pending credits. |
 | **Google Vertex AI Wrapper (`wrapVertexAI`)** | Verified against Google Vertex AI Gemini deployment. Allowed call executed cleanly; blocked call rejected before reaching GCP. Evidence in [vertex-real-call.log](evidence/vertex-real-call.log). |
-| **LangChain Callback Handler** | `SentraGovernanceCallbackHandler` hooks into chain lifecycle. Verified in [langchain-real-call.log](evidence/langchain-real-call.log). |
+| **LangChain Wrapper (`wrapLangChain`)** | `wrapLangChain` intercepts `chain.invoke()` and `chain.call()` pre-flight before chain execution. Verified in [langchain-real-call.log](evidence/langchain-real-call.log). |
 
 ### Alerts, SSO & Enterprise Operations
 
@@ -82,11 +82,15 @@ The following integrations are actively in engineering progress and scheduled fo
 
 Pilot evaluators should be aware of the following architectural operating boundaries:
 
-### 1. L3 Semantic Risk Engine (Degraded Mode Fallback)
+### 1. Cold Start on First Request
+- **Free-Tier Backend Sleep:** Because the hosted backend (`sentra-backend-node.onrender.com`) runs on a free-tier instance that sleeps when idle, the first request after inactivity can take up to 60 seconds while the service wakes up. Subsequent calls are fast.
+- **Automatic SDK Retry & Demo Tip:** `@sentra-ai/sdk` automatically retries transient cold-start responses (`502`, `503`, `504`, and request timeouts) for up to `coldStartTimeoutMs` (default `60000` ms / 60s). Send one warm-up request before starting a live demo so the instance is already awake.
+
+### 2. L3 Semantic Risk Engine (Degraded Mode Fallback)
 - **Normal Operation:** Evaluates nuanced prompts using an Anthropic Claude semantic reasoning engine when an LLM key (`ANTHROPIC_API_KEY`) is configured.
 - **Degraded Mode:** When no LLM key is configured, L3 is unavailable; decisions fall back to L1/L2 pattern matching and are marked degraded.
 
-### 2. Flag Decisions (Mocked in Testing)
+### 3. Flag Decisions (Mocked in Testing)
 - The Sentraa governance decision schema defines three states: `allowed`, `blocked`, and `flagged` (queued for human-in-the-loop review).
 - In the current production release, real-time intercept resolves to **`allowed`** or **`blocked`**. Tests for the `flagged` asynchronous workflow are currently verified via mock testing (`FLAG decisions in this test are MOCKED. The Sentraa backend was not asked to return flagged` in [day8b-auth-route-and-flag-evidence.log](evidence/day8b-auth-route-and-flag-evidence.log)).
 

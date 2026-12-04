@@ -2,34 +2,45 @@
 
 Enterprise-grade Python SDK for real-time AI governance and runtime security. Intercept AI actions, enforce security policies, and detect risks before execution.
 
-- **Package name on PyPI:** `sentraa-ai`
+- **Distribution name:** `sentraa-ai` *(not yet published to PyPI)*
 - **Import names:** `import sentra` or `import sentra_ai`
 
 ---
 
 ## Install
 
+> [!NOTE]
+> Not yet published to PyPI. Install from the built wheel or from source for now.
+
+### Install from Source (Recommended for Git Clones)
+
 ```bash
-# Core SDK (zero heavy dependencies, certifi only)
-pip install sentraa-ai
+# Core SDK (zero heavy dependencies, certifi only) — run from the repo root
+pip install ./packages/python-sdk
 ```
 
-> [!NOTE]
-> *Pre-publish verification:* Before official PyPI distribution, install the local built wheel:
-> `pip install packages/python-sdk/dist/sentraa_ai-0.1.0-py3-none-any.whl`
+### Build and Install from Local Wheel
+
+`packages/python-sdk/dist/` is gitignored and not included in a fresh clone. Build the wheel first, then install it:
+
+```bash
+pip install build
+python -m build packages/python-sdk
+pip install packages/python-sdk/dist/sentraa_ai-0.1.0-py3-none-any.whl
+```
 
 ### Which Extras to Install
 
-Install provider-specific extras to include optional AI client libraries:
+Install provider-specific extras from the local source path (from the repo root) to include optional AI client libraries:
 
 | Provider / Framework | Install Command | Included Dependencies |
 |---|---|---|
-| **OpenAI & Azure OpenAI** | `pip install "sentraa-ai[openai]"` | `openai>=1.0.0` |
-| **Anthropic Claude** | `pip install "sentraa-ai[anthropic]"` | `anthropic>=0.18.0` |
-| **Amazon Bedrock** | `pip install "sentraa-ai[bedrock]"` | `boto3>=1.28.0` |
-| **Google Vertex AI** | `pip install "sentraa-ai[vertex]"` | `google-genai>=0.1.1` (Python >=3.10) |
-| **LangChain** | `pip install "sentraa-ai[langchain]"` | `langchain`, `langchain-core`, `langchain-openai` (Python >=3.9) |
-| **All Providers** | `pip install "sentraa-ai[all]"` | All optional provider packages above |
+| **OpenAI & Azure OpenAI** | `pip install "./packages/python-sdk[openai]"` | `openai>=1.0.0` |
+| **Anthropic Claude** | `pip install "./packages/python-sdk[anthropic]"` | `anthropic>=0.18.0` |
+| **Amazon Bedrock** | `pip install "./packages/python-sdk[bedrock]"` | `boto3>=1.28.0` |
+| **Google Vertex AI** | `pip install "./packages/python-sdk[vertex]"` | `google-genai>=0.1.1` (Python >=3.10) |
+| **LangChain** | `pip install "./packages/python-sdk[langchain]"` | `langchain`, `langchain-core`, `langchain-openai` (Python >=3.9) |
+| **All Providers** | `pip install "./packages/python-sdk[all]"` | All optional provider packages above |
 
 > [!NOTE]
 > **Provider Testing & Verification Transparency:**

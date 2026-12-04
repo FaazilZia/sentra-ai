@@ -258,6 +258,8 @@ cd frontend && npm run dev    # → http://localhost:5173
 
 > **Language Support:** Node.js 18+ (`npm install @sentra-ai/sdk` v1.1.0). Python SDK is in active development (coming soon to PyPI).  
 > See [PILOT_HANDOFF.md](./docs/PILOT_HANDOFF.md) and [packages/sdk](./packages/sdk) for integration guides.
+>
+> **Cold-Start Note:** The first request may take up to 60s because the free-tier backend sleeps; the SDK retries automatically; later calls are fast.
 
 ```bash
 npm install @sentra-ai/sdk
