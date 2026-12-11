@@ -74,7 +74,7 @@ The following integrations are actively in engineering progress and scheduled fo
    - *Detail:* Implemented and verified with 31 unit tests using mock GitHub API data. Not yet tested against a live GitHub repository.
 4. **Python SDK on PyPI (`sentraa-ai`)**
    - *Status:* **Coming Soon**
-   - *Detail:* The Python client and provider wrappers are developed in `packages/python-sdk`, but the package is **NOT yet published to PyPI**. For the beta pilot, Node.js (`@sentra-ai/sdk` v1.1.0 on npm) or direct HTTPS REST API integration must be used.
+   - *Detail:* Python SDK not yet on PyPI. Use Node.js or REST for now. (`packages/python-sdk` contains development-only source; pilot integrations must use `@sentra-ai/sdk` v1.1.0 on npm or direct HTTPS REST API calls.)
 
 ---
 
@@ -193,13 +193,13 @@ try {
 
 ### Support Channels
 
-faazilzia01@gmail.com
+support@sentraatech.com
 
 ---
 
 ### Pilot Feedback Form
 
-Please complete this feedback form during your check-in or submit to: faazilzia01@gmail.com
+Please complete this feedback form during your check-in or submit to: support@sentraatech.com
 
 ```markdown
 ### Sentraa AI Pilot Feedback Questionnaire
@@ -243,12 +243,12 @@ Please complete this feedback form during your check-in or submit to: faazilzia0
 |---|---|---|
 | **Customer Organization** | `________________________________________` | |
 | **Primary Customer Contact** | Name: `__________________` Email: `__________________` | Role: `__________________` |
-| **Sentraa Account Lead** | Faazil Zia, faazilzia01@gmail.com | |
+| **Sentraa Account Lead** | Faazil Zia, support@sentraatech.com | |
 | **Kickoff Date** | `YYYY-MM-DD` | |
 | **Pilot Evaluation Period** | [ ] 14 Days &nbsp;&nbsp;&nbsp; [ ] 30 Days | End Date: `YYYY-MM-DD` |
 | **Authentication Mode** | [ ] Public Sandbox (`sentra_test_sandbox`)<br/>[ ] Dedicated Tenant API Key | Key Prefix: `sentra_` |
 | **Target Runtime Environment** | [ ] Local Dev &nbsp;&nbsp; [ ] Staging / Sandbox &nbsp;&nbsp; [ ] Pre-Prod | |
-| **Language & SDK Target** | [ ] Node.js (`@sentra-ai/sdk` v1.1.0)<br/>[ ] HTTPS REST API Direct | Python deferred |
+| **Language & SDK Target** | [ ] Node.js (`@sentra-ai/sdk` v1.1.0)<br/>[ ] HTTPS REST API Direct | Python SDK not yet on PyPI. Use Node.js or REST for now. |
 | **AI Providers Used** | [ ] Anthropic Claude &nbsp;&nbsp; [ ] Azure AI &nbsp;&nbsp; [ ] Vertex AI &nbsp;&nbsp; [ ] LangChain | Bedrock / Anthropic logged |
 | **Alert Destination** | Slack Channel: `#___________________`<br/>Email: `___________________` | Test alert confirmed: [ ] |
 | **SSO Setup (If Applicable)** | [ ] Okta SAML 2.0 &nbsp;&nbsp; [ ] Microsoft Entra ID SAML 2.0 &nbsp;&nbsp; [ ] Generic SAML 2.0<br/>*(Entra: SAML 2.0 & ADMIN role verified locally; prod requires customer Reply URL)* | SCIM Token issued: [ ] |

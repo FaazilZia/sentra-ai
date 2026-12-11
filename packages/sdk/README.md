@@ -2,7 +2,7 @@
 
 Real-time AI governance for autonomous agents, LLM pipelines, and runtime APIs. Intercept AI actions, enforce policies, and detect risks before execution.
 
-> **Language Support:** Node.js 18+ and Python 3.8+ (see `sentraa-ai` in `packages/python-sdk`).
+> **Language Support:** Node.js 18+ (`npm install @sentra-ai/sdk`). Python SDK not yet on PyPI. Use Node.js or REST for now.
 
 ---
 
