@@ -256,7 +256,7 @@ cd frontend && npm run dev    # → http://localhost:5173
 
 ### 5. Integrate via SDK
 
-> **Language Support:** Node.js 18+ (`npm install @sentra-ai/sdk` v1.1.0). Python SDK is in active development (coming soon to PyPI).  
+> **Language Support:** Node.js 18+ (`npm install @sentra-ai/sdk` v1.1.0). Python SDK not yet on PyPI. Use Node.js or REST for now.  
 > See [PILOT_HANDOFF.md](./docs/PILOT_HANDOFF.md) and [packages/sdk](./packages/sdk) for integration guides.
 >
 > **Cold-Start Note:** The first request may take up to 60s because the free-tier backend sleeps; the SDK retries automatically; later calls are fast.
@@ -364,7 +364,7 @@ sentra-ai/
 │   ├── sdk/                          # @sentra-ai/sdk (npm v1.1.0)
 │   │   └── src/
 │   │       └── index.ts              # SentraClient + AI provider wrappers (Vertex, Azure, LangChain, Bedrock, Anthropic)
-│   └── python-sdk/                   # Python SDK source (development, unreleased on PyPI)
+│   └── python-sdk/                   # Python SDK source (development only; not yet on PyPI)
 │       └── src/
 │           ├── sentra/               # SentraClient + AI provider wrappers
 │           └── sentra_ai/            # Alias import package

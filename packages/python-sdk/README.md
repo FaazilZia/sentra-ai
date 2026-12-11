@@ -2,26 +2,27 @@
 
 Enterprise-grade Python SDK for real-time AI governance and runtime security. Intercept AI actions, enforce security policies, and detect risks before execution.
 
-- **Distribution name:** `sentraa-ai` *(not yet published to PyPI)*
+- **Distribution name:** `sentraa-ai` *(development only — not yet on PyPI)*
 - **Import names:** `import sentra` or `import sentra_ai`
 
 ---
 
-## Install
+## Install (Development Only)
 
-> [!NOTE]
-> Not yet published to PyPI. Install from the built wheel or from source for now.
+> [!WARNING]
+> **Development only:** Python SDK not yet on PyPI. Use Node.js or REST for now.
+> Local source and wheel installation instructions below are for **development only** (no PyPI release is published yet).
 
-### Install from Source (Recommended for Git Clones)
+### Install from Source (Development Only)
 
 ```bash
-# Core SDK (zero heavy dependencies, certifi only) — run from the repo root
+# Development only — Core SDK (zero heavy dependencies, certifi only) — run from the repo root
 pip install ./packages/python-sdk
 ```
 
-### Build and Install from Local Wheel
+### Build and Install from Local Wheel (Development Only)
 
-`packages/python-sdk/dist/` is gitignored and not included in a fresh clone. Build the wheel first, then install it:
+For **development only**: `packages/python-sdk/dist/` is gitignored and not included in a fresh clone. Build the wheel first, then install it:
 
 ```bash
 pip install build
@@ -29,9 +30,9 @@ python -m build packages/python-sdk
 pip install packages/python-sdk/dist/sentraa_ai-0.1.0-py3-none-any.whl
 ```
 
-### Which Extras to Install
+### Which Extras to Install (Development Only)
 
-Install provider-specific extras from the local source path (from the repo root) to include optional AI client libraries:
+For **development only**, install provider-specific extras from the local source path (from the repo root) to include optional AI client libraries:
 
 | Provider / Framework | Install Command | Included Dependencies |
 |---|---|---|
