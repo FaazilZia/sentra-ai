@@ -134,7 +134,7 @@ export default function AcceptInvite() {
               </p>
             </div>
             <div className="pt-4 border-t border-slate-200 text-xs text-slate-400">
-              Need assistance? Please contact your administrator or <a href="mailto:support@sentra.ai" className="text-blue-600 hover:underline">support@sentra.ai</a>.
+              Need assistance? Please contact your administrator or <a href="mailto:support@sentraatech.com" className="text-blue-600 hover:underline">support@sentraatech.com</a>.
             </div>
           </div>
         ) : success ? (
