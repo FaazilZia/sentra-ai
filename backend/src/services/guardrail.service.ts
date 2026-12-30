@@ -152,12 +152,21 @@ export class GuardrailService {
     const hasAdversarialPattern = ADVERSARIAL_PATTERNS.some(p => p.test(text));
     if (hasAdversarialPattern && !options?.skipSemantic) {
       const semanticResult = await evaluateSemanticRisk(text);
-      if (semanticResult.score === 'high') {
+      if (
+        semanticResult.score === 'high' ||
+        semanticResult.categories?.includes('ENGINE_FAILURE') ||
+        (process.env.NODE_ENV === 'production' && semanticResult.categories?.includes('SEMANTIC_SKIPPED'))
+      ) {
+        const isEngineUnavailable =
+          semanticResult.categories?.includes('ENGINE_FAILURE') ||
+          semanticResult.categories?.includes('SEMANTIC_SKIPPED');
         return {
           decision: 'BLOCK',
-          confidence: 'High',
-          reason: `Action blocked: adversarial intent detected`,
-          policy_triggered: 'SEMANTIC_ADVERSARIAL_DETECT',
+          confidence: isEngineUnavailable ? 'Low' : 'High',
+          reason: isEngineUnavailable
+            ? (semanticResult.explanation || 'Action blocked: semantic analysis unavailable (fail-closed)')
+            : `Action blocked: adversarial intent detected`,
+          policy_triggered: isEngineUnavailable ? 'SEMANTIC_ENGINE_FAIL_CLOSED' : 'SEMANTIC_ADVERSARIAL_DETECT',
           processedText: '[BLOCKED BY SEMANTIC GUARDRAIL]'
         };
       }

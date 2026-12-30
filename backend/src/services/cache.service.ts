@@ -47,7 +47,12 @@ class CacheService {
     return null;
   }
 
-  async getOrSet<T>(key: string, fetchFn: () => Promise<T>, ttl = this.DEFAULT_TTL): Promise<T> {
+  async getOrSet<T>(
+    key: string,
+    fetchFn: () => Promise<T>,
+    ttl = this.DEFAULT_TTL,
+    shouldCache?: (value: T) => boolean
+  ): Promise<T> {
     const redis = await ensureRedisConnection();
 
     try {
@@ -67,6 +72,10 @@ class CacheService {
     }
 
     const freshData = await fetchFn();
+
+    if (shouldCache && !shouldCache(freshData)) {
+      return freshData;
+    }
 
     try {
       const serialized = JSON.stringify(freshData);

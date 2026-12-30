@@ -75,26 +75,42 @@ describe('Coverage Booster', () => {
       expect(decision.reason).toContain('Safe action');
     });
 
-    it('should cover degraded mode when semantic engine fails', async () => {
+    it('should fail-closed (BLOCK) when semantic engine throws', async () => {
       (prisma.policies.findMany as jest.Mock).mockResolvedValue([]);
       (evaluateSemanticRiskMocked as jest.Mock).mockRejectedValue(new Error('API Timeout'));
 
       const decision = await makeDecision('agent', 'some_action', orgId);
-      expect(decision.status).toBe('allowed');
+      expect(decision.status).toBe('blocked');
+      expect(decision.risk).toBe('high');
       expect(decision.degraded).toBe(true);
-      expect(decision.explanation).toContain('Degraded Mode');
+      expect(decision.reason).toContain('fail-closed');
+      expect(decision.explanation).toContain('Fail-Closed');
     });
 
-    it('should cover engine failure category from semantic engine', async () => {
-        (prisma.policies.findMany as jest.Mock).mockResolvedValue([]);
-        (evaluateSemanticRiskMocked as jest.Mock).mockResolvedValue({
-            score: 'low',
-            categories: ['ENGINE_FAILURE']
-        });
-  
-        const decision = await makeDecision('agent', 'some_action', orgId);
-        expect(decision.degraded).toBe(true);
+    it('should fail-closed (BLOCK) on ENGINE_FAILURE category from semantic engine', async () => {
+      (prisma.policies.findMany as jest.Mock).mockResolvedValue([]);
+      (evaluateSemanticRiskMocked as jest.Mock).mockResolvedValue({
+        score: 'low',
+        categories: ['ENGINE_FAILURE']
       });
+
+      const decision = await makeDecision('agent', 'some_action', orgId);
+      expect(decision.status).toBe('blocked');
+      expect(decision.risk).toBe('high');
+      expect(decision.degraded).toBe(true);
+      expect(decision.reason).toContain('fail-closed');
+    });
+
+    it('should keep L2 high-risk block reason as BLOCK when L3 is unavailable', async () => {
+      (prisma.policies.findMany as jest.Mock).mockResolvedValue([]);
+      (evaluateSemanticRiskMocked as jest.Mock).mockRejectedValue(new Error('Credit balance too low'));
+
+      const decision = await makeDecision('agent', 'export_credentials', orgId);
+      expect(decision.status).toBe('blocked');
+      expect(decision.risk).toBe('high');
+      expect(decision.degraded).toBe(true);
+      expect(decision.reason).toBe('Blocked: High-risk pattern detected');
+    });
   });
 
   describe('Risk Engine Evasion', () => {

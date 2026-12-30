@@ -235,15 +235,18 @@ describe('Organization Email Alert Channel Routes', () => {
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(res.body.recipients).toEqual(['a***@alpha.com']);
+      expect(res.body.realAlertsEnabled).toBe(true);
+      expect(res.body.warning).toBeUndefined();
       expect(mockSendMail).toHaveBeenCalledTimes(1);
       expect(mockSendMail.mock.calls[0][0].to).toEqual(['alerts@alpha.com']);
       expect(mockSendMail.mock.calls[0][0].subject).toContain('Test Alert for Alpha Corp');
     });
 
-    it('allows testing with an explicit recipient address in body', async () => {
+    it('allows testing with an explicit recipient address in body and warns if real alerts are off', async () => {
       (prisma.organizations.findUnique as jest.Mock).mockResolvedValue({
         id: orgId,
         name: 'Alpha Corp',
+        alertEmail: null,
       });
 
       const res = await request(app)
@@ -253,6 +256,9 @@ describe('Organization Email Alert Channel Routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
+      expect(res.body.realAlertsEnabled).toBe(false);
+      expect(res.body.warning).toContain('Real alerts are OFF');
+      expect(res.body.message).toContain('Real alerts are OFF');
       expect(mockSendMail).toHaveBeenCalledWith(
         expect.objectContaining({
           to: ['custom-test@alpha.com'],

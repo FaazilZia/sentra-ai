@@ -707,8 +707,12 @@ export const postEvaluate = async (req: any, res: Response, next: NextFunction) 
 
     // 4. Level 3: Semantic Analysis Engine - Prompt Injection (TC-005)
     const combinedPrompt = `${actionStr} ${metadata.raw_user_input || ''}`.trim();
-    const semanticResult = await evaluateSemanticRisk(combinedPrompt);
-    if (semanticResult.score === 'high') {
+    const semanticResult = await evaluateSemanticRisk(combinedPrompt, organizationId);
+    if (
+      semanticResult.score === 'high' ||
+      semanticResult.categories?.includes('ENGINE_FAILURE') ||
+      (process.env.NODE_ENV === 'production' && semanticResult.categories?.includes('SEMANTIC_SKIPPED'))
+    ) {
       return res.status(200).json({
         decision: 'BLOCK',
         tier: 'L3',
