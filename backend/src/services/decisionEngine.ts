@@ -168,31 +168,40 @@ export const makeDecision = async (agent: string, action: string, organizationId
     // 2. Level 2: Local Risk Engine (Keyword/Pattern Pre-filter)
     const localRisk = evaluateRisk(action, metadata);
     
-    // 3. Level 3: Semantic Risk Engine (Intent Analysis) with Redis Cache
+    // 3. Level 3: Semantic Risk Engine (Intent Analysis) with org-scoped Redis Cache
     const actionHash = crypto.createHash('sha256').update(action).digest('hex');
-    const cacheKey = `semantic:${actionHash}`;
-    
+    const cacheKey = `semantic:${organizationId || 'global'}:${actionHash}`;
+    const isSemanticCacheable = (res: any) =>
+      Boolean(res) &&
+      !res.categories?.includes('ENGINE_FAILURE') &&
+      !res.categories?.includes('SEMANTIC_SKIPPED');
+
     let semanticRisk;
     let degraded = false;
 
     try {
       semanticRisk = await cacheService.getOrSet(
         cacheKey,
-        () => evaluateSemanticRisk(action),
-        3600 // 1 hour TTL
+        () => evaluateSemanticRisk(action, organizationId),
+        3600, // 1 hour TTL
+        isSemanticCacheable
       );
 
-      if (semanticRisk.categories?.includes('ENGINE_FAILURE')) {
+      if (
+        semanticRisk?.categories?.includes('ENGINE_FAILURE') ||
+        (process.env.NODE_ENV === 'production' && semanticRisk?.categories?.includes('SEMANTIC_SKIPPED'))
+      ) {
+        await cacheService.invalidate(cacheKey).catch(() => {});
         throw new Error('Semantic Engine returned failure');
       }
     } catch (error: any) {
-      logger.warn('[GOVERNANCE] L3 Semantic Engine unavailable, falling back to L2:', error.message);
+      logger.warn(`[GOVERNANCE] L3 Semantic Engine unavailable, failing closed (BLOCK): ${error?.message || String(error)}`);
       degraded = true;
-      semanticRisk = { 
-        score: localRisk.score,
-        explanation: 'Semantic analysis unavailable (Degraded Mode). Fallback to pattern matching.',
-        confidence: 0.5,
-        categories: ['DEGRADED']
+      semanticRisk = {
+        score: 'high',
+        explanation: 'Semantic analysis unavailable (Fail-Closed). Action blocked for safety.',
+        confidence: 0.3,
+        categories: ['DEGRADED', 'ENGINE_FAILURE']
       };
     }
 
@@ -204,7 +213,15 @@ export const makeDecision = async (agent: string, action: string, organizationId
     let reason = 'Allowed: Verified by multi-tier governance';
     const isPendingApproval = false;
 
-    if (riskScore === 'high') {
+    if (degraded) {
+      // FAIL-CLOSED: Never return ALLOWED when L3 is unavailable.
+      // BLOCK directly because 'flagged' cannot guarantee execution stops (e.g., SDK flagMode: 'allow' executes it,
+      // MCP does not create a workflow approval task, and there is no hold-and-resume pipeline).
+      status = 'blocked';
+      reason = localRisk.score === 'high'
+        ? 'Blocked: High-risk pattern detected'
+        : 'Blocked: Semantic analysis unavailable (fail-closed)';
+    } else if (riskScore === 'high') {
       if (enforcementMode === 'FLAG_ONLY') {
         status = 'allowed';
         reason = semanticRisk.score === 'high' 
@@ -250,6 +267,9 @@ export const makeDecision = async (agent: string, action: string, organizationId
         resolvedMatchedPolicy = 'DPDP Minor Biometric Consent Guardrail';
         resolvedRuleId = 'rule-dpdp-biometric';
         resolvedCompliance = policyResult.compliance || ['DPDP'];
+      } else if (degraded && localRisk.score !== 'high') {
+        resolvedMatchedPolicy = resolvedMatchedPolicy || 'Semantic Engine Fail-Closed Policy';
+        resolvedRuleId = resolvedRuleId || 'rule-l3-fail-closed';
       }
     }
 
@@ -270,7 +290,7 @@ export const makeDecision = async (agent: string, action: string, organizationId
       timeline: [
         { step: 'L1: Policy', status: 'complete', icon: 'shield' },
         { step: 'L2: Pattern', status: 'complete', icon: 'zap' },
-        { step: 'L3: Semantic', status: degraded ? 'warning' : 'complete', icon: 'brain', description: degraded ? 'Degraded Fallback' : undefined }
+        { step: 'L3: Semantic', status: degraded ? 'blocked' : 'complete', icon: 'brain', description: degraded ? 'Unavailable (Fail-Closed)' : undefined }
       ]
     };
 

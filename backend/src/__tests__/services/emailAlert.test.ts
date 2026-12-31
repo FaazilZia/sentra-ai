@@ -327,7 +327,8 @@ describe('Day 11: Per-Organization Email Alert Channel', () => {
       expect(mockSendMail.mock.calls[0][0].to).not.toContain('alpha-security@alpha.com');
     });
 
-    it('does not send alerts when email channel is disabled', async () => {
+    it('does not send alerts and logs a warning when email channel is disabled', async () => {
+      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
       (prisma.organizations.findUnique as jest.Mock).mockResolvedValue({
         id: orgA,
         name: 'Alpha Corp',
@@ -349,6 +350,10 @@ describe('Day 11: Per-Organization Email Alert Channel', () => {
       });
 
       expect(mockSendMail).not.toHaveBeenCalled();
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining(`[AlertEmail] Skipping alert email for org ${orgA}: channel disabled.`)
+      );
+      expect(warnSpy.mock.calls.flat().join(' ')).not.toContain('disabled-alerts@alpha.com');
     });
   });
 
@@ -638,7 +643,10 @@ describe('Day 11: Per-Organization Email Alert Channel', () => {
 
       const result = await emailAlertService.sendTestEmail(orgA);
       expect(result.success).toBe(true);
+      expect(result.realAlertsEnabled).toBe(true);
+      expect(result.warning).toBeUndefined();
       expect(result.message).toContain('Test alert email sent');
+      expect(result.message).not.toContain('Real alerts are OFF');
       expect(mockSendMail).toHaveBeenCalledTimes(1);
 
       const mailCall = mockSendMail.mock.calls[0][0];
@@ -1148,7 +1156,7 @@ describe('Day 11: Per-Organization Email Alert Channel', () => {
       expect(mockSendMail).toHaveBeenCalledTimes(6);
     });
 
-    it('falls back to active organization admin user when alertEmail is not configured', async () => {
+    it('falls back to active organization admin user when alertEmail is not configured and warns real alerts are OFF', async () => {
       (prisma.organizations.findUnique as jest.Mock).mockResolvedValue({
         id: orgA,
         name: 'Alpha Corp',
@@ -1165,6 +1173,11 @@ describe('Day 11: Per-Organization Email Alert Channel', () => {
 
       const res = await emailAlertService.sendTestEmail(orgA);
       expect(res.success).toBe(true);
+      expect(res.realAlertsEnabled).toBe(false);
+      expect(res.warning).toContain('Real alerts are OFF');
+      expect(res.warning).toContain('disabled');
+      expect(res.warning).toContain('no recipients');
+      expect(res.message).toContain('Real alerts are OFF');
       expect(findFirstMock).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
@@ -1215,7 +1228,27 @@ describe('Day 11: Per-Organization Email Alert Channel', () => {
       expect(mockSendMail).not.toHaveBeenCalled();
     });
 
-    it('sendAlert (real alert sends) NEVER applies fallback to admin user when recipients is empty', async () => {
+    it('sendTestEmail reports realAlertsEnabled: false when recipients exist but channel is disabled', async () => {
+      (prisma.organizations.findUnique as jest.Mock).mockResolvedValue({
+        id: orgA,
+        name: 'Alpha Corp',
+        alertEmail: JSON.stringify({
+          recipients: ['saved@alpha.com'],
+          enabled: false,
+          severityFilter: 'high',
+          hourlyRateLimit: 10,
+        }),
+      });
+
+      const res = await emailAlertService.sendTestEmail(orgA);
+      expect(res.success).toBe(true);
+      expect(res.realAlertsEnabled).toBe(false);
+      expect(res.warning).toContain('channel is disabled');
+      expect(res.message).toContain('Real alerts are OFF');
+    });
+
+    it('sendAlert (real alert sends) logs a warning and NEVER applies fallback to admin user when recipients is empty', async () => {
+      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
       (prisma.organizations.findUnique as jest.Mock).mockResolvedValue({
         id: orgA,
         name: 'Alpha Corp',
@@ -1246,6 +1279,11 @@ describe('Day 11: Per-Organization Email Alert Channel', () => {
 
       // Real alert MUST return false and not dispatch
       expect(sent).toBe(false);
+      // Warning MUST be logged without exposing emails
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining(`[AlertEmail] Skipping alert email for org ${orgA}: no recipients configured.`)
+      );
+      expect(warnSpy.mock.calls.flat().join(' ')).not.toContain('admin@alpha.com');
       // Admin lookup fallback MUST NOT be executed for real alert sends
       expect(findFirstMock).not.toHaveBeenCalled();
       expect(mockSendMail).not.toHaveBeenCalled();

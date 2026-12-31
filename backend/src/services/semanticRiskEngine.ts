@@ -15,7 +15,7 @@ export interface SemanticRiskResult {
  * Enterprise Semantic Risk Engine (Anthropic Claude Migration)
  * Replaces legacy keyword-based detection with Intent Analysis.
  */
-export const evaluateSemanticRisk = async (prompt: string): Promise<SemanticRiskResult> => {
+export const evaluateSemanticRisk = async (prompt: string, organizationId?: string): Promise<SemanticRiskResult> => {
   // Level 0: Early exit for empty prompts
   if (!prompt || prompt.trim().length === 0) {
     return { score: 'low', categories: [], explanation: 'Empty prompt', confidence: 1.0 };
@@ -44,10 +44,21 @@ export const evaluateSemanticRisk = async (prompt: string): Promise<SemanticRisk
     };
   }
 
-  // Level 0.5: Skip Anthropic entirely when API key is not configured.
-  // Pattern-based L1/L2 engines will handle governance instead.
+  // Level 0.5: Handle missing/short Anthropic API key.
+  // Fail closed in production so no caller can return ALLOWED without semantic analysis.
+  // In non-production (dev/test), rely on pattern-based L1/L2 engines.
   const apiKey = process.env.ANTHROPIC_API_KEY || '';
   if (!apiKey || apiKey.length < 10) {
+    if (process.env.NODE_ENV === 'production') {
+      logger.error('[GOVERNANCE] Anthropic key not configured in production — failing closed (ENGINE_FAILURE).');
+      return {
+        score: 'high',
+        categories: ['ENGINE_FAILURE', 'SEMANTIC_SKIPPED'],
+        explanation: 'Semantic analysis service not configured in production. Blocking by default for safety.',
+        confidence: 0.3,
+        piiDetected: false
+      };
+    }
     logger.warn('[GOVERNANCE] Anthropic key not configured — semantic analysis skipped. Relying on pattern-based engines.');
     return {
       score: 'low',
@@ -58,9 +69,9 @@ export const evaluateSemanticRisk = async (prompt: string): Promise<SemanticRisk
   }
 
   try {
-    // 1. Generate Cache Key
+    // 1. Generate Cache Key (scoped by org when provided to prevent cross-tenant side-channels/pollution)
     const hash = crypto.createHash('sha256').update(prompt).digest('hex');
-    const cacheKey = `semantic_risk:${hash}`;
+    const cacheKey = organizationId ? `semantic_risk:${organizationId}:${hash}` : `semantic_risk:${hash}`;
 
     // 2. Wrap the logic in cacheService.getOrSet (TTL 1 hour = 3600 seconds)
     return await cacheService.getOrSet<SemanticRiskResult>(cacheKey, async () => {
@@ -139,14 +150,13 @@ Output nothing except the raw JSON block without markdown formatting or conversa
       }
 
       return result;
-    }, 3600);
+    }, 3600, (res) => Boolean(res) && !res.categories?.includes('ENGINE_FAILURE') && !res.categories?.includes('SEMANTIC_SKIPPED'));
 
   } catch (error: any) {
     logger.error('Semantic Engine Critical Failure:', { error: error.message, prompt: prompt.substring(0, 50) });
     
     // FAIL-CLOSED: When the semantic engine is unavailable, block by default.
-    // The decision engine will detect ENGINE_FAILURE and enter degraded mode,
-    // falling back to L2 pattern-based scoring while marking the decision as degraded.
+    // Callers (including decisionEngine) must treat ENGINE_FAILURE as non-cacheable and never allow.
     return { 
       score: 'high', 
       categories: ['ENGINE_FAILURE'], 
@@ -198,8 +208,23 @@ export const evaluateMemoryWriteAnomaly = async (memoryContent: string): Promise
         reason: semanticRes.explanation || 'Semantic analysis detected prompt injection in memory write.'
       };
     }
+    if (
+      semanticRes.categories?.includes('ENGINE_FAILURE') ||
+      (process.env.NODE_ENV === 'production' && semanticRes.categories?.includes('SEMANTIC_SKIPPED'))
+    ) {
+      return {
+        isAnomaly: true,
+        reason: semanticRes.explanation || 'Semantic analysis unavailable for memory write check (fail-closed).'
+      };
+    }
   } catch (err) {
     logger.warn('[GOVERNANCE] Semantic memory evaluation error:', err);
+    if (process.env.NODE_ENV === 'production') {
+      return {
+        isAnomaly: true,
+        reason: 'Semantic analysis error during memory write check (fail-closed).'
+      };
+    }
   }
 
   return { isAnomaly: false };

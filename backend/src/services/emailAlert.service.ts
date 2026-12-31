@@ -472,6 +472,12 @@ export class EmailAlertService {
 
       // 1. Channel enabled and recipients configured check
       if (!config.enabled || config.recipients.length === 0) {
+        const reasons: string[] = [];
+        if (!config.enabled) reasons.push('channel disabled');
+        if (config.recipients.length === 0) reasons.push('no recipients configured');
+        logger.warn(
+          `[AlertEmail] Skipping alert email for org ${orgId}: ${reasons.join(', ')}. (status=${event.status}, risk=${event.risk})`
+        );
         return false;
       }
 
@@ -593,7 +599,13 @@ export class EmailAlertService {
    * Resolves target recipients from override, saved config, or active org admin fallback.
    * Preserves recipient privacy by sending one separate email per recipient with only that recipient in `to`.
    */
-  async sendTestEmail(orgId: string, overrideRecipient?: string | string[]): Promise<{ success: boolean; message: string; recipients: string[] }> {
+  async sendTestEmail(orgId: string, overrideRecipient?: string | string[]): Promise<{
+    success: boolean;
+    message: string;
+    recipients: string[];
+    realAlertsEnabled: boolean;
+    warning?: string;
+  }> {
     const rateOk = await this.checkTestRateLimit(orgId);
     if (!rateOk) {
       throw new Error('Rate limit exceeded: Too many test alert requests. Please wait a few minutes before trying again.');
@@ -699,10 +711,23 @@ export class EmailAlertService {
       `[AlertEmail] Test email dispatch complete for org ${orgId}: sent ${sentCount} of ${totalCount} (${succeededMasked.join(', ')})`
     );
 
+    const realAlertsEnabled = config.enabled && config.recipients.length > 0;
+    let realAlertsWarning: string | undefined;
+    if (!config.enabled && config.recipients.length === 0) {
+      realAlertsWarning = 'Note: Real alerts are OFF (email alert channel is disabled and no recipients are configured).';
+    } else if (!config.enabled) {
+      realAlertsWarning = 'Note: Real alerts are OFF (email alert channel is disabled).';
+    } else if (config.recipients.length === 0) {
+      realAlertsWarning = 'Note: Real alerts are OFF (no alert recipients are configured).';
+    }
+
+    const baseMessage = `Test alert email sent ${sentCount} of ${totalCount} recipient(s)`;
     return {
       success: true,
-      message: `Test alert email sent ${sentCount} of ${totalCount} recipient(s)`,
-      recipients: succeededMasked
+      message: realAlertsWarning ? `${baseMessage}. ${realAlertsWarning}` : baseMessage,
+      recipients: succeededMasked,
+      realAlertsEnabled,
+      ...(realAlertsWarning ? { warning: realAlertsWarning } : {}),
     };
   }
 }
