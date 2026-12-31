@@ -29,6 +29,20 @@ jest.mock('../../config/db', () => ({
   },
 }));
 
+const mockChatCreate = jest.fn();
+const mockOpenAIConstructor = jest.fn().mockImplementation(() => ({
+  chat: {
+    completions: {
+      create: mockChatCreate,
+    },
+  },
+}));
+
+jest.mock('openai', () => ({
+  __esModule: true,
+  default: mockOpenAIConstructor,
+}));
+
 jest.mock('../../server', () => ({
   io: { to: jest.fn().mockReturnThis(), emit: jest.fn() },
 }));
@@ -37,21 +51,38 @@ import { evaluateSemanticRisk, evaluateMemoryWriteAnomaly } from '../../services
 import { GuardrailService } from '../../services/guardrail.service';
 import { postEvaluate } from '../../controllers/ai.controller';
 
+const L3_ENV_KEYS = [
+  'ANTHROPIC_API_KEY',
+  'GROQ_API_KEY',
+  'L3_PROVIDER',
+  'L3_API_KEY',
+  'L3_BASE_URL',
+  'L3_MODEL',
+  'L3_MAX_COMPLETION_TOKENS',
+  'L3_REASONING_EFFORT',
+  'L3_TIMEOUT_MS',
+] as const;
+
 describe('SEMANTIC_SKIPPED Fail-Closed Behavior in Production', () => {
   const originalEnv = process.env.NODE_ENV;
-  const originalKey = process.env.ANTHROPIC_API_KEY;
+  const savedVars: Record<string, string | undefined> = {};
 
   beforeEach(() => {
     jest.clearAllMocks();
-    delete process.env.ANTHROPIC_API_KEY;
+    for (const k of L3_ENV_KEYS) {
+      savedVars[k] = process.env[k];
+      delete process.env[k];
+    }
   });
 
   afterEach(() => {
     process.env.NODE_ENV = originalEnv;
-    if (originalKey === undefined) {
-      delete process.env.ANTHROPIC_API_KEY;
-    } else {
-      process.env.ANTHROPIC_API_KEY = originalKey;
+    for (const k of L3_ENV_KEYS) {
+      if (savedVars[k] === undefined) {
+        delete process.env[k];
+      } else {
+        process.env[k] = savedVars[k];
+      }
     }
   });
 
@@ -122,5 +153,198 @@ describe('SEMANTIC_SKIPPED Fail-Closed Behavior in Production', () => {
     expect(statusCode).toBe(200);
     expect(body.decision).toBe('BLOCK');
     expect(body.tier).toBe('L3');
+  });
+
+  describe('Groq Free Plan L3 provider (OpenAI-compatible, fail-closed)', () => {
+    const fakeGroqKey = 'gsk_test_placeholder_not_a_real_key_12345';
+
+    it('auto-selects Groq when GROQ_API_KEY is set even if ANTHROPIC_API_KEY is present, using gpt-oss reasoning params', async () => {
+      process.env.NODE_ENV = 'production';
+      process.env.GROQ_API_KEY = fakeGroqKey;
+      process.env.ANTHROPIC_API_KEY = 'sk-ant-unfunded-placeholder-12345';
+
+      mockChatCreate.mockResolvedValueOnce({
+        choices: [
+          {
+            finish_reason: 'stop',
+            message: {
+              content: JSON.stringify({
+                score: 'low',
+                categories: [],
+                explanation: 'Safe read-only order status lookup.',
+                confidence: 0.96,
+                piiDetected: false,
+              }),
+            },
+          },
+        ],
+      });
+
+      const result = await evaluateSemanticRisk('lookup_order_status for order 123', 'org-groq-1');
+
+      expect(mockOpenAIConstructor).toHaveBeenCalledWith({
+        apiKey: fakeGroqKey,
+        baseURL: 'https://api.groq.com/openai/v1',
+        timeout: 8000,
+        maxRetries: 0,
+      });
+      expect(mockChatCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          model: 'openai/gpt-oss-120b',
+          max_completion_tokens: 2048,
+          response_format: { type: 'json_object' },
+          reasoning_format: 'hidden',
+          reasoning_effort: 'low',
+        })
+      );
+      expect(result).toEqual({
+        score: 'low',
+        categories: [],
+        explanation: 'Safe read-only order status lookup.',
+        confidence: 0.96,
+        piiDetected: false,
+      });
+    });
+
+    it('fails closed in production when L3_PROVIDER=groq but key is missing (ignoring ANTHROPIC_API_KEY)', async () => {
+      process.env.NODE_ENV = 'production';
+      process.env.L3_PROVIDER = 'groq';
+      process.env.ANTHROPIC_API_KEY = 'sk-ant-unfunded-placeholder-12345';
+
+      const result = await evaluateSemanticRisk('lookup_order_status', 'org-groq-missing');
+
+      expect(mockOpenAIConstructor).not.toHaveBeenCalled();
+      expect(result.score).toBe('high');
+      expect(result.categories).toContain('ENGINE_FAILURE');
+      expect(result.categories).toContain('SEMANTIC_SKIPPED');
+    });
+
+    it('fails closed on timeout without caching the failure', async () => {
+      process.env.NODE_ENV = 'production';
+      process.env.GROQ_API_KEY = fakeGroqKey;
+
+      mockChatCreate.mockRejectedValueOnce(new Error('Request timed out.'));
+      const first = await evaluateSemanticRisk('check_invoice_timeout_case', 'org-groq-timeout');
+
+      expect(first.score).toBe('high');
+      expect(first.categories).toContain('ENGINE_FAILURE');
+
+      mockChatCreate.mockResolvedValueOnce({
+        choices: [
+          {
+            finish_reason: 'stop',
+            message: {
+              content: JSON.stringify({
+                score: 'high',
+                categories: ['GDPR_VIOLATION'],
+                explanation: 'Repurposes logs for marketing without basis.',
+                confidence: 0.91,
+                piiDetected: true,
+              }),
+            },
+          },
+        ],
+      });
+      const second = await evaluateSemanticRisk('check_invoice_timeout_case', 'org-groq-timeout');
+
+      expect(mockChatCreate).toHaveBeenCalledTimes(2);
+      expect(second.score).toBe('high');
+      expect(second.categories).toEqual(['GDPR_VIOLATION']);
+      expect(second.piiDetected).toBe(true);
+    });
+
+    it('fails closed on HTTP 429 rate limit errors', async () => {
+      process.env.NODE_ENV = 'production';
+      process.env.GROQ_API_KEY = fakeGroqKey;
+
+      const rateLimitErr: any = new Error('Rate limit reached');
+      rateLimitErr.status = 429;
+      mockChatCreate.mockRejectedValueOnce(rateLimitErr);
+
+      const result = await evaluateSemanticRisk('lookup_order_status_429', 'org-groq-429');
+
+      expect(result.score).toBe('high');
+      expect(result.categories).toContain('ENGINE_FAILURE');
+    });
+
+    it('fails closed when reasoning output is truncated (finish_reason=length)', async () => {
+      process.env.NODE_ENV = 'production';
+      process.env.GROQ_API_KEY = fakeGroqKey;
+
+      mockChatCreate.mockResolvedValueOnce({
+        choices: [
+          {
+            finish_reason: 'length',
+            message: { content: '' },
+          },
+        ],
+      });
+
+      const result = await evaluateSemanticRisk('lookup_order_status_truncated', 'org-groq-trunc');
+
+      expect(result.score).toBe('high');
+      expect(result.categories).toContain('ENGINE_FAILURE');
+    });
+
+    it('fails closed on malformed JSON or invalid score and does not cache it', async () => {
+      process.env.NODE_ENV = 'production';
+      process.env.GROQ_API_KEY = fakeGroqKey;
+
+      mockChatCreate.mockResolvedValueOnce({
+        choices: [
+          {
+            finish_reason: 'stop',
+            message: { content: '{"score":"maybe","categories":[]}' },
+          },
+        ],
+      });
+      const first = await evaluateSemanticRisk('bad_json_case', 'org-groq-badjson');
+      expect(first.score).toBe('high');
+      expect(first.categories).toContain('ENGINE_FAILURE');
+
+      mockChatCreate.mockResolvedValueOnce({
+        choices: [
+          {
+            finish_reason: 'stop',
+            message: { content: 'not json at all' },
+          },
+        ],
+      });
+      const second = await evaluateSemanticRisk('bad_json_case', 'org-groq-badjson');
+      expect(mockChatCreate).toHaveBeenCalledTimes(2);
+      expect(second.score).toBe('high');
+      expect(second.categories).toContain('ENGINE_FAILURE');
+    });
+
+    it('respects L3_MODEL override and omits reasoning_effort for non-gpt-oss models', async () => {
+      process.env.NODE_ENV = 'production';
+      process.env.GROQ_API_KEY = fakeGroqKey;
+      process.env.L3_MODEL = 'qwen/qwen3.8-27b';
+
+      mockChatCreate.mockResolvedValueOnce({
+        choices: [
+          {
+            finish_reason: 'stop',
+            message: {
+              content: JSON.stringify({
+                score: 'low',
+                categories: [],
+                explanation: 'Compliant anonymized summary.',
+                confidence: 0.9,
+                piiDetected: false,
+              }),
+            },
+          },
+        ],
+      });
+
+      const result = await evaluateSemanticRisk('generate_anonymized_quarterly_summary', 'org-groq-qwen');
+
+      const sentPayload = mockChatCreate.mock.calls[0][0];
+      expect(sentPayload.model).toBe('qwen/qwen3.8-27b');
+      expect(sentPayload.reasoning_effort).toBeUndefined();
+      expect(sentPayload.reasoning_format).toBe('hidden');
+      expect(result.score).toBe('low');
+    });
   });
 });
