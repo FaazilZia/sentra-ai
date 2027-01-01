@@ -34,6 +34,7 @@ module.exports = {
     'src/services/decisionEngine.ts',
     'src/services/policyEngine.ts',
     'src/services/riskEngine.ts',
+    'src/services/semanticRiskEngine.ts',
     'src/services/search.service.ts',
     'src/services/piiScanner.service.ts',
     'src/services/policy.service.ts',

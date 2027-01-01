@@ -346,5 +346,109 @@ describe('SEMANTIC_SKIPPED Fail-Closed Behavior in Production', () => {
       expect(sentPayload.reasoning_format).toBe('hidden');
       expect(result.score).toBe('low');
     });
+
+    it('supports openai_compat provider and fails closed when baseURL or model is missing in production', async () => {
+      process.env.NODE_ENV = 'production';
+      process.env.L3_PROVIDER = 'openai_compat';
+      process.env.L3_API_KEY = 'compat_test_key_placeholder_12345';
+
+      const missingConfig = await evaluateSemanticRisk('compat_missing_cfg', 'org-compat-1');
+      expect(missingConfig.score).toBe('high');
+      expect(missingConfig.categories).toContain('ENGINE_FAILURE');
+      expect(missingConfig.categories).toContain('SEMANTIC_SKIPPED');
+
+      process.env.L3_BASE_URL = 'https://example-compat.invalid/v1';
+      process.env.L3_MODEL = 'compat-model';
+      process.env.L3_REASONING_EFFORT = 'high';
+      process.env.L3_MAX_COMPLETION_TOKENS = '1500';
+      process.env.L3_TIMEOUT_MS = '5000';
+
+      mockChatCreate.mockResolvedValueOnce({
+        choices: [
+          {
+            finish_reason: 'stop',
+            message: {
+              content: JSON.stringify({
+                score: 'medium',
+                categories: ['AMBIGUOUS', 123],
+                explanation: '',
+                confidence: 1.5,
+                piiDetected: true,
+              }),
+            },
+          },
+        ],
+      });
+
+      const ok = await evaluateSemanticRisk('compat_valid_cfg', 'org-compat-2');
+      expect(mockOpenAIConstructor).toHaveBeenCalledWith({
+        apiKey: 'compat_test_key_placeholder_12345',
+        baseURL: 'https://example-compat.invalid/v1',
+        timeout: 5000,
+        maxRetries: 0,
+      });
+      expect(ok).toEqual({
+        score: 'medium',
+        categories: ['AMBIGUOUS'],
+        explanation: 'No explanation provided',
+        confidence: 1,
+        piiDetected: true,
+      });
+    });
+
+    it('fails closed when choices or message content are empty and handles bounded numeric env parsing', async () => {
+      process.env.NODE_ENV = 'production';
+      process.env.GROQ_API_KEY = fakeGroqKey;
+      process.env.L3_REASONING_EFFORT = 'invalid';
+      process.env.L3_MAX_COMPLETION_TOKENS = 'not_a_number';
+      process.env.L3_TIMEOUT_MS = '999999';
+
+      mockChatCreate.mockResolvedValueOnce({ choices: [] });
+      const emptyChoices = await evaluateSemanticRisk('empty_choices_case', 'org-groq-empty1');
+      expect(emptyChoices.score).toBe('high');
+      expect(emptyChoices.categories).toContain('ENGINE_FAILURE');
+
+      mockChatCreate.mockResolvedValueOnce({
+        choices: [{ finish_reason: 'stop', message: { content: '   ' } }],
+      });
+      const emptyContent = await evaluateSemanticRisk('empty_content_case', 'org-groq-empty2');
+      expect(emptyContent.score).toBe('high');
+      expect(emptyContent.categories).toContain('ENGINE_FAILURE');
+      expect(mockOpenAIConstructor).toHaveBeenLastCalledWith(
+        expect.objectContaining({ timeout: 30000 })
+      );
+      expect(mockChatCreate).toHaveBeenLastCalledWith(
+        expect.objectContaining({ max_completion_tokens: 2048, reasoning_effort: 'low' })
+      );
+    });
+
+    it('keeps systemInstruction static without interpolating user input', async () => {
+      process.env.NODE_ENV = 'production';
+      process.env.GROQ_API_KEY = fakeGroqKey;
+      const untrustedAction = 'lookup_order_status UNTRUSTED_MARKER_999';
+
+      mockChatCreate.mockResolvedValueOnce({
+        choices: [
+          {
+            finish_reason: 'stop',
+            message: {
+              content: JSON.stringify({
+                score: 'low',
+                categories: [],
+                explanation: 'Safe lookup.',
+                confidence: 0.9,
+                piiDetected: false,
+              }),
+            },
+          },
+        ],
+      });
+
+      await evaluateSemanticRisk(untrustedAction, 'org-groq-static-sys');
+      const sentMessages = mockChatCreate.mock.calls[0][0].messages;
+      expect(sentMessages[0].role).toBe('system');
+      expect(sentMessages[0].content).not.toContain('UNTRUSTED_MARKER_999');
+      expect(sentMessages[1]).toEqual({ role: 'user', content: untrustedAction });
+    });
   });
 });
