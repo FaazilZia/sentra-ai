@@ -18,7 +18,11 @@
 import { SentraClient, ActionRequest, ActionResponse } from '@sentra-ai/sdk';
 
 const BASE_URL = process.env.SENTRA_BASE_URL || 'https://sentra-backend-node.onrender.com/api/v1';
-const API_KEY = process.env.SENTRA_API_KEY || 'sentra_9143d22e_5QCbC-2sMIqzAc_5GASjtXbCFZMRNCXI';
+const API_KEY = process.env.SENTRA_API_KEY?.trim() || '';
+if (!API_KEY) {
+  console.error('Error: SENTRA_API_KEY environment variable is required.');
+  process.exit(1);
+}
 
 const client = new SentraClient({
   apiKey: API_KEY,
